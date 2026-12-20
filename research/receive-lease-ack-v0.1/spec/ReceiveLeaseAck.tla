@@ -34,7 +34,8 @@ Acquire(o, r, duration) ==
     /\ requestId' = r
     /\ leaseUntil' = Min(now + duration, BundleExpiry)
     /\ ackReceipt' = "None"
-    /\ UNCHANGED <<journalCommitted, now>>
+    /\ journalCommitted' = FALSE
+    /\ UNCHANGED <<now>>
 
 RetryAcquire(o, r) ==
     /\ state = "Leased"
