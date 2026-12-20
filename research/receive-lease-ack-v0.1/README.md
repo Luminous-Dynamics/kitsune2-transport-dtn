@@ -12,7 +12,7 @@ Requires Python 3.10+.
 bash run-tests.sh
 ```
 
-The reference suite contains 31 tests covering lease acquisition, stable request IDs, lease fencing, lost ACK retry, restart snapshots, backpressure, payload identity, expiry, multiple consumers, and the distinction between durable bridge handoff and exactly-once application effects.
+The reference suite contains 36 tests covering lease acquisition, stable request IDs, lease fencing, lost ACK retry, restart snapshots, backpressure, payload identity, expiry, multiple consumers, and the distinction between durable bridge handoff and exactly-once application effects.
 
 ## Core rule
 
