@@ -95,6 +95,7 @@ class DurableReceiveQueue:
             raise ValueError("max_pending_bytes_must_be_positive_integer")
         self.max_pending_bytes = max_pending_bytes
         self._entries: dict[str, _Entry] = {}
+        self._request_bindings: dict[tuple[str, str], str] = {}
         self._next_sequence = 0
         self._lock = RLock()
 
@@ -152,6 +153,9 @@ class DurableReceiveQueue:
                     if active.delivery.endpoint != endpoint:
                         raise LeaseError("lease_request_id_reused_with_different_endpoint")
                     return self._to_lease(bundle_id, active)
+            request_key = (owner_id, request_id)
+            if request_key in self._request_bindings:
+                raise LeaseError("lease_request_id_already_used_or_superseded")
             candidates = sorted(
                 ((entry.sequence, bundle_id, entry)
                  for bundle_id, entry in self._entries.items()
@@ -172,6 +176,7 @@ class DurableReceiveQueue:
             entry.leased_at = now
             entry.lease_until = min(now + lease_duration, entry.delivery.expires_at)
             entry.state = DeliveryState.LEASED
+            self._request_bindings[request_key] = bundle_id
             return self._to_lease(bundle_id, entry)
 
     def extend_lease(self, lease: ReceiveLease, *, now: int, extension: int) -> ReceiveLease:
@@ -264,8 +269,13 @@ class DurableReceiveQueue:
                     "ack": entry.ack.__dict__ if entry.ack else None,
                     "sequence": entry.sequence,
                 })
+            bindings = [
+                {"owner_id": owner, "request_id": request, "bundle_id": bundle}
+                for (owner, request), bundle in sorted(self._request_bindings.items())
+            ]
             return {"max_pending_bytes": self.max_pending_bytes,
-                    "next_sequence": self._next_sequence, "entries": rows}
+                    "next_sequence": self._next_sequence, "entries": rows,
+                    "request_bindings": bindings}
 
     @classmethod
     def restore(cls, snapshot: Mapping) -> "DurableReceiveQueue":
@@ -273,6 +283,7 @@ class DurableReceiveQueue:
             q = cls(max_pending_bytes=snapshot["max_pending_bytes"])
             q._next_sequence = snapshot["next_sequence"]
             rows = snapshot["entries"]
+            bindings = snapshot["request_bindings"]
         except (KeyError, TypeError, ValueError) as exc:
             raise LeaseError("malformed_queue_snapshot") from exc
         if type(q._next_sequence) is not int or q._next_sequence < 0:
@@ -324,6 +335,28 @@ class DurableReceiveQueue:
             q._entries[delivery.bundle_id] = _Entry(
                 delivery, state, generation, lease_id, owner_id, request_id,
                 leased_at, lease_until, ack, sequence)
+        for binding in bindings:
+            try:
+                owner = binding["owner_id"]
+                request = binding["request_id"]
+                bundle_id = binding["bundle_id"]
+            except (KeyError, TypeError) as exc:
+                raise LeaseError("malformed_restored_request_binding") from exc
+            if (not all(isinstance(value, str) and value.strip()
+                        for value in (owner, request, bundle_id))
+                    or bundle_id not in q._entries
+                    or (owner, request) in q._request_bindings):
+                raise LeaseError("invalid_restored_request_binding")
+            q._request_bindings[(owner, request)] = bundle_id
+
+        for bundle_id, entry in q._entries.items():
+            if entry.state is DeliveryState.LEASED:
+                if q._request_bindings.get((entry.owner_id, entry.lease_request_id)) != bundle_id:
+                    raise LeaseError("active_lease_missing_request_binding")
+            elif entry.state is DeliveryState.ACKED:
+                assert entry.ack is not None
+                if q._request_bindings.get((entry.ack.owner_id, entry.ack.request_id)) != bundle_id:
+                    raise LeaseError("acked_entry_missing_request_binding")
         if q.pending_bytes() > q.max_pending_bytes:
             raise LeaseError("restored_queue_exceeds_capacity")
         return q
