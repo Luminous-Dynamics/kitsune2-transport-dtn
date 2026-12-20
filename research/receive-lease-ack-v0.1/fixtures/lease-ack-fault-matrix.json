@@ -1,0 +1,28 @@
+{
+  "fixture_id": "DTN-LEASE-ACK-FAULT-MATRIX-V0.1",
+  "status": "design_vectors_not_real_daemon_results",
+  "required_invariants": [
+    "daemon_payload_is_not_removed_before_active_lease_ack",
+    "ack_requires_current_lease_generation_and_authenticated_owner",
+    "ack_is_retried_idempotently_by_exact_journal_receipt",
+    "lease_timeout_requeues_without_deleting",
+    "bundle_expiry_is_not_reported_as_ack",
+    "bridge_ack_occurs_only_after_file_and_directory_durability",
+    "same_request_id_retries_same_live_lease_after_lost_response",
+    "app_side_effect_is_not_claimed_exactly_once_without_transactional_idempotency"
+  ],
+  "fault_cases": [
+    {"id":"F01","failure_point":"lease_state_committed_before_http_response","expected":"same_owner_and_request_id_returns_same_lease"},
+    {"id":"F02","failure_point":"bridge_crash_before_full_body_read","expected":"lease_expires_and_bundle_is_redelivered"},
+    {"id":"F03","failure_point":"bridge_crash_during_temp_record_write","expected":"no_ack_and_incomplete_temp_fails_closed"},
+    {"id":"F04","failure_point":"bridge_crash_after_file_fsync_before_rename","expected":"no_ack_until_committed_journal_record_exists"},
+    {"id":"F05","failure_point":"bridge_crash_after_directory_fsync_before_ack_send","expected":"retry_same_ack_from_existing_inbox_record"},
+    {"id":"F06","failure_point":"daemon_commits_ack_but_response_is_lost","expected":"exact_ack_retry_returns_original_receipt"},
+    {"id":"F07","failure_point":"lease_expires_and_new_owner_leases_bundle","expected":"old_generation_ack_is_rejected"},
+    {"id":"F08","failure_point":"bundle_expires_before_ack","expected":"explicit_expired_terminal_state_not_success"},
+    {"id":"F09","failure_point":"two_consumers_race_for_same_bundle","expected":"at_most_one_active_lease"},
+    {"id":"F10","failure_point":"application_handler_effect_commits_before_bridge_completion_marker","expected":"possible_at_least_once_replay_not_exactly_once_claim"},
+    {"id":"F11","failure_point":"daemon_restart_while_lease_is_active","expected":"lease_and_generation_recover_or_timeout_then_redeliver"},
+    {"id":"F12","failure_point":"same_bundle_id_arrives_with_different_payload_digest","expected":"fail_closed_conflict"}
+  ]
+}
