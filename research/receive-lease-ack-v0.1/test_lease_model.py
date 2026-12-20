@@ -23,6 +23,10 @@ class DaemonReceiveLeaseTests(unittest.TestCase):
         return self.queue.lease_next(endpoint=endpoint, owner_id=owner,
                                      request_id=request, now=now, lease_duration=duration)
 
+    def lease(self, owner="a", request="req-a", now=NOW, endpoint="eid:app", duration=10):
+        return self.queue.lease_next(endpoint=endpoint, owner_id=owner,
+                                     request_id=request, now=now, lease_duration=duration)
+
     def test_endpoint_delivery_is_a_lease_not_a_destructive_pop(self):
         lease = self.lease("bridge-a", "poll-1")
         self.assertIsNotNone(lease)
@@ -248,6 +252,55 @@ class DaemonReceiveLeaseTests(unittest.TestCase):
             self.lease(duration=0)
         with self.assertRaises(LeaseError):
             self.lease(duration=True)
+
+
+    def test_expired_request_id_cannot_be_reused_for_another_bundle(self):
+        self.queue.enqueue(BundleDelivery("b2", "eid:app", b"world", NOW+100))
+        first = self.lease("a", "req-once", now=NOW, duration=5)
+        with self.assertRaisesRegex(LeaseError, "request_id_already_used"):
+            self.lease("a", "req-once", now=NOW+5, duration=10)
+        retry = self.lease("a", "req-new", now=NOW+6, duration=10)
+        self.assertEqual(retry.bundle_id, first.bundle_id)
+
+    def test_nack_does_not_free_the_request_idempotency_key(self):
+        first = self.lease("a", "req-nack")
+        self.queue.nack(first, now=NOW+1)
+        with self.assertRaisesRegex(LeaseError, "request_id_already_used"):
+            self.lease("a", "req-nack", now=NOW+2)
+        second = self.lease("a", "req-nack-new", now=NOW+2)
+        self.assertEqual(second.generation, first.generation+1)
+
+    def test_ack_does_not_allow_request_id_to_select_a_later_bundle(self):
+        self.queue.enqueue(BundleDelivery("b2", "eid:app", b"world", NOW+100))
+        first = self.lease("a", "req-ack")
+        inbox = DurableBridgeInbox()
+        inbox.commit(first)
+        inbox.ack_after_commit(self.queue, first, now=NOW+1)
+        with self.assertRaisesRegex(LeaseError, "request_id_already_used"):
+            self.lease("a", "req-ack", now=NOW+2)
+        next_delivery = self.lease("a", "req-ack-next", now=NOW+2)
+        self.assertEqual(next_delivery.bundle_id, "b2")
+
+    def test_request_id_bindings_survive_queue_restart(self):
+        first = self.lease("a", "req-persist")
+        restored = DurableReceiveQueue.restore(self.queue.snapshot())
+        self.assertEqual(
+            restored.lease_next(endpoint="eid:app", owner_id="a",
+                                request_id="req-persist", now=NOW+1,
+                                lease_duration=10),
+            first,
+        )
+        with self.assertRaisesRegex(LeaseError, "request_id_already_used"):
+            restored.lease_next(endpoint="eid:app", owner_id="a",
+                                request_id="req-persist", now=NOW+10,
+                                lease_duration=10)
+
+    def test_restore_rejects_missing_request_binding_for_active_lease(self):
+        self.lease()
+        snapshot = self.queue.snapshot()
+        snapshot["request_bindings"] = []
+        with self.assertRaisesRegex(LeaseError, "active_lease_missing_request_binding"):
+            DurableReceiveQueue.restore(snapshot)
 
     def test_snapshot_rejects_capacity_overflow(self):
         snapshot = self.queue.snapshot(); snapshot["max_pending_bytes"] = 1
