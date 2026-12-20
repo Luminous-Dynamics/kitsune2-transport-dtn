@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://luminousdynamics.io/schemas/dtn/receive-lease-v1.json",
+  "title": "DTN application receive lease v1 (proposal)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["bundle_id", "endpoint", "payload_b64", "payload_sha256", "lease_id", "lease_generation", "owner_id", "request_id", "leased_at", "lease_until", "bundle_expires_at"],
+  "properties": {
+    "bundle_id": {"type": "string", "minLength": 1},
+    "endpoint": {"type": "string", "minLength": 1},
+    "payload_b64": {"type": "string", "contentEncoding": "base64"},
+    "payload_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "lease_id": {"type": "string", "minLength": 32},
+    "lease_generation": {"type": "integer", "minimum": 1},
+    "owner_id": {"type": "string", "minLength": 1},
+    "request_id": {"type": "string", "minLength": 1},
+    "leased_at": {"type": "integer", "minimum": 0},
+    "lease_until": {"type": "integer", "minimum": 1},
+    "bundle_expires_at": {"type": "integer", "minimum": 1}
+  }
+}

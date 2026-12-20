@@ -1,0 +1,49 @@
+name: dtn-receive-lease-ack-reference
+
+on:
+  pull_request:
+    branches:
+      - fix/dtn-journal-owner-lock-rustfmt-2026-12-20
+    paths:
+      - "research/receive-lease-ack-v0.1/**"
+      - "docs/DTN_RECEIVE_LEASE_ACK_CONTRACT_V0_1.md"
+      - ".github/workflows/dtn-receive-lease-ack-reference.yml"
+  push:
+    branches:
+      - design/dtn-receive-lease-ack-v0-1
+    paths:
+      - "research/receive-lease-ack-v0.1/**"
+      - "docs/DTN_RECEIVE_LEASE_ACK_CONTRACT_V0_1.md"
+      - ".github/workflows/dtn-receive-lease-ack-reference.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile lease reference and tests
+        run: python -m compileall -q research/receive-lease-ack-v0.1
+      - name: Run adversarial lease, ACK and restart tests
+        working-directory: research/receive-lease-ack-v0.1
+        env:
+          PYTHONWARNINGS: error::ResourceWarning
+        run: python tests/test_lease_model.py -v
+      - name: Validate proposal schemas and fault vectors
+        run: |
+          python -m pip install jsonschema
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          for path in Path("research/receive-lease-ack-v0.1").rglob("*.json"):
+              data = json.loads(path.read_text())
+              if path.name.endswith(".schema.json"):
+                  Draft202012Validator.check_schema(data)
+          PY
