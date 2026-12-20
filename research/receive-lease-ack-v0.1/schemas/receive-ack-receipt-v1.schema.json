@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://luminousdynamics.io/schemas/dtn/receive-ack-receipt-v1.json",
+  "title": "DTN application receive ACK receipt v1 (proposal)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["bundle_id", "endpoint", "payload_sha256", "lease_id", "lease_generation", "owner_id", "request_id", "journal_receipt_id", "journal_record_sha256", "acknowledged_at", "state"],
+  "properties": {
+    "bundle_id": {"type": "string", "minLength": 1},
+    "endpoint": {"type": "string", "minLength": 1},
+    "payload_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "lease_id": {"type": "string", "minLength": 32},
+    "lease_generation": {"type": "integer", "minimum": 1},
+    "owner_id": {"type": "string", "minLength": 1},
+    "request_id": {"type": "string", "minLength": 1},
+    "journal_receipt_id": {"type": "string", "minLength": 1},
+    "journal_record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "acknowledged_at": {"type": "integer", "minimum": 0},
+    "state": {"const": "acked"}
+  }
+}
