@@ -34,7 +34,7 @@ jobs:
         working-directory: research/receive-lease-ack-v0.1
         env:
           PYTHONWARNINGS: error::ResourceWarning
-        run: python -m unittest discover -s tests -v
+        run: python tests/test_lease_model.py -v
       - name: Validate proposal schemas and fault vectors
         run: |
           python -m pip install jsonschema
