@@ -506,7 +506,10 @@ async fn acquire_owner_lock(root: &Path) -> K2Result<File> {
         K2Error::other_src("failed to re-inspect dtn inbound journal owner lock", error)
     })?;
     let file_metadata = file.metadata().map_err(|error| {
-        K2Error::other_src("failed to stat opened dtn inbound journal owner lock", error)
+        K2Error::other_src(
+            "failed to stat opened dtn inbound journal owner lock",
+            error,
+        )
     })?;
     if !path_metadata.file_type().is_file() || !file_metadata.is_file() {
         return Err(K2Error::other(
@@ -545,10 +548,7 @@ async fn acquire_owner_lock(root: &Path) -> K2Result<File> {
     #[cfg(unix)]
     file.set_permissions(std::fs::Permissions::from_mode(0o600))
         .map_err(|error| {
-            K2Error::other_src(
-                "failed to protect dtn inbound journal owner lock",
-                error,
-            )
+            K2Error::other_src("failed to protect dtn inbound journal owner lock", error)
         })?;
 
     Ok(file)
