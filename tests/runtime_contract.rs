@@ -235,6 +235,26 @@ async fn retained_record_backpressures_destructive_endpoint_polling() {
     .await
     .expect("receiver should perform the first destructive endpoint poll");
 
+    // Wait for the actual durable journal commit rather than assuming that
+    // the mock server's request counter means the response body has already
+    // been read and persisted by the receiver. This avoids a scheduler race
+    // on loaded CI workers while retaining a bounded failure condition.
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let pending = std::fs::read_dir(journal_path(port))
+                .expect("journal directory")
+                .filter_map(Result::ok)
+                .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "bundle"))
+                .count();
+            if pending == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("failed dispatch should become durably journaled");
+
     // Several receiver retry cycles should replay the retained journal record
     // locally without issuing a second destructive /endpoint request.
     tokio::time::sleep(Duration::from_millis(180)).await;
