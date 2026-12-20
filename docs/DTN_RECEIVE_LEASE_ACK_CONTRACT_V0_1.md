@@ -19,7 +19,7 @@ The proposed change is below the adapter: receiving a bundle creates a **lease**
 - A queued application delivery has a stable BPv7 bundle identity (canonical bundle ID), endpoint/service identity, payload digest, expiration/lifetime, and daemon enqueue sequence.
 - A lease is scoped to `(bundle_id, endpoint, owner_id, request_id, lease_generation, lease_id)`.
 - `owner_id` is a stable authenticated consumer identity, not a transient process PID. Authentication is a daemon security requirement; a caller-supplied string is not identity proof.
-- `request_id` is a client-generated durable idempotency key for one acquisition attempt. Retrying the same lease request after a lost HTTP response returns the same active lease to the same owner rather than leasing a second bundle or hiding the first one until timeout.
+- `request_id` is a client-generated durable idempotency key for one acquisition attempt. Retrying the same lease request after a lost HTTP response returns the same active lease to the same owner rather than leasing a second bundle or hiding the first one until timeout. The request-to-bundle binding is retained after ACK, NACK, timeout and restart; a terminal or superseded request ID cannot be reused to select a different bundle. A new acquisition attempt requires a new request ID.
 - `lease_id` is an unguessable token. `lease_generation` is monotonically increasing per bundle and acts as a fencing value. Old lease tokens cannot ACK after the bundle has been reassigned.
 - At most one unexpired lease is active for a particular bundle/endpoint delivery.
 - Lease extension is explicit, authenticated, bounded by bundle expiry and policy. Silently infinite leases are prohibited.
